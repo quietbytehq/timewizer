@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf'
 import type { SchoolSetup, SheetDay } from '../types'
+import { ensureUnicodeFonts } from './pdf-fonts'
 
 const INK = '#18343F', MUTED = '#5A6468', LINE = '#D8CCB8', HEAD = '#EFE6D8', DANGER = '#C0504D'
 const COLS: { label: string; w: number }[] = [
@@ -18,6 +19,7 @@ const toBase64 = (buf: ArrayBuffer) => {
 /** The cover sheet: one A4 page per day (more if a day has many lessons), ready to print. Base64. */
 export function coverSheetPdf(setup: SchoolSetup, days: SheetDay[]): string {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
+  ensureUnicodeFonts(doc)
   doc.setProperties({ title: `${setup.name} cover sheet`, creator: 'Timewizer' })
   const fit = (text: string, w: number) => (doc.splitTextToSize(text, w - 2) as string[])[0] ?? ''
   let first = true
@@ -33,16 +35,16 @@ export function coverSheetPdf(setup: SchoolSetup, days: SheetDay[]): string {
         logoW = w + 4
       } catch { /* a picture jsPDF cannot read: leave it out */ }
     }
-    doc.setTextColor(MUTED); doc.setFont('helvetica', 'bold'); doc.setFontSize(9)
+    doc.setTextColor(MUTED); doc.setFont('DejaVuSans', 'bold'); doc.setFontSize(9)
     doc.text(fit(setup.name.toUpperCase(), W - 2 * M - logoW), M, M + 2)
-    doc.setTextColor(INK); doc.setFont('times', 'bold'); doc.setFontSize(20)
+    doc.setTextColor(INK); doc.setFont('DejaVuSerif', 'bold'); doc.setFontSize(20)
     doc.text('Cover sheet', M, M + 11)
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(12)
+    doc.setFont('DejaVuSans', 'normal'); doc.setFontSize(12)
     doc.text(title + (more ? ' (continued)' : ''), M, M + 18)
     let x = M
     const y = M + 24
     doc.setFillColor(HEAD); doc.rect(M, y, W - 2 * M, ROW, 'F')
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(INK)
+    doc.setFont('DejaVuSans', 'bold'); doc.setFontSize(9); doc.setTextColor(INK)
     for (const c of COLS) { doc.text(c.label, x + 1.5, y + 5.4); x += c.w }
     return y + ROW
   }
@@ -56,7 +58,7 @@ export function coverSheetPdf(setup: SchoolSetup, days: SheetDay[]): string {
       doc.setDrawColor(LINE); doc.setLineWidth(0.2); doc.line(M, y + ROW, W - M, y + ROW)
       cells.forEach((text, i) => {
         const cover = i === 5
-        doc.setFont('helvetica', cover ? 'bold' : 'normal'); doc.setFontSize(9.5)
+        doc.setFont('DejaVuSans', cover ? 'bold' : 'normal'); doc.setFontSize(9.5)
         doc.setTextColor(cover && !r.covered ? DANGER : INK)
         doc.text(fit(text, COLS[i].w), x + 1.5, y + 5.4)
         x += COLS[i].w
@@ -65,14 +67,14 @@ export function coverSheetPdf(setup: SchoolSetup, days: SheetDay[]): string {
     }
     const notes = [...new Set(day.rows.map(r => r.note).filter(Boolean))]
     if (notes.length) {
-      doc.setFont('helvetica', 'italic'); doc.setFontSize(8.5); doc.setTextColor(MUTED)
+      doc.setFont('DejaVuSans', 'italic'); doc.setFontSize(8.5); doc.setTextColor(MUTED)
       doc.text(fit(`Notes: ${notes.join('; ')}`, W - 2 * M), M, Math.min(y + 6, H - M - 4))
     }
   }
   const pages = doc.getNumberOfPages()
   for (let i = 1; i <= pages; i++) {
     doc.setPage(i)
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(MUTED)
+    doc.setFont('DejaVuSans', 'normal'); doc.setFontSize(7.5); doc.setTextColor(MUTED)
     doc.text(`Cover sheet · page ${i} of ${pages} · made with Timewizer`, W / 2, H - 8, { align: 'center' })
   }
   return toBase64(doc.output('arraybuffer'))

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+PDF export
+- Embedded Unicode TrueType fonts (DejaVu Sans and DejaVu Serif) in timetable and substitution cover-sheet PDF exports so Greek and other non-Latin characters render properly instead of appearing as `?`.
+
 ## 0.2.0
 
 Backups

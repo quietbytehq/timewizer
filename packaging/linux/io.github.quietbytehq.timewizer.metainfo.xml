@@ -88,6 +88,14 @@
   </requires>
 
   <releases>
+    <release version="0.2.1" date="2026-12-15">
+      <description>
+        <p>Unicode and Greek character support in PDF exports.</p>
+        <ul>
+          <li>Embedded DejaVu Sans and DejaVu Serif TrueType fonts in PDF exports so Greek and other non-Latin characters render properly instead of appearing as question marks</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-10-25">
       <description>
         <p>Backups, substitutions and safer editing.</p>
