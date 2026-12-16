@@ -23,7 +23,7 @@ pub struct Lesson {
     pub teachers: Vec<String>,
     #[serde(default)]
     pub parts: Vec<LessonPart>,
-    /// Periods in a row per session: 1 = single, 2 = double, 3 = triple.
+    /// Periods in a row per session: 1 = single, 2 = double, 3 = triple, up to `block_limit`.
     pub periods_per_card: u32,
     /// Sessions per week.
     pub cards_per_week: u32,
@@ -49,6 +49,71 @@ pub fn generate_cards(lessons: &[Lesson]) -> Vec<Card> {
             (1..=l.cards_per_week).map(move |n| Card { lesson_id: l.id.clone(), number: n, length: l.periods_per_card })
         })
         .collect()
+}
+
+/// The longest block (periods in a row in one session) any school may use.
+pub const LONGEST_BLOCK: u32 = 6;
+/// Blocks up to this length were always allowed, so a lesson that was valid before stays valid.
+pub const ALWAYS_ALLOWED_BLOCK: u32 = 3;
+
+/// Periods in the longest working day of a shift (None if it has no working day with periods).
+pub fn longest_day(s: &SchoolSetup, sh: &Shift) -> Option<u32> {
+    (0..s.days.len())
+        .filter(|&d| s.days[d].working && sh.days.get(d).map_or(false, |p| !p.is_empty()))
+        .map(|d| sh.days[d].len() as u32)
+        .max()
+}
+
+/// The longest session a lesson of this shift may have: 6, or the periods of the shift's longest
+/// working day if that is smaller, but never less than 3. A block is only placed on the days it fits
+/// (a short Friday is skipped, and Check before building says so). The editor, the checks, the solver
+/// and import all use this one rule.
+pub fn block_limit_for_shift(s: &SchoolSetup, sh: &Shift) -> u32 {
+    longest_day(s, sh).unwrap_or(LONGEST_BLOCK).min(LONGEST_BLOCK).max(ALWAYS_ALLOWED_BLOCK)
+}
+
+/// The shift a lesson runs in (that of its first class), if it has one.
+pub fn lesson_shift<'a>(s: &'a SchoolSetup, l: &Lesson) -> Option<&'a Shift> {
+    let class = l.parts.iter().find_map(|p| s.master.classes.iter().find(|c| c.id == p.class_id))?;
+    s.shifts.iter().find(|x| x.id == class.shift)
+}
+
+/// The longest session this lesson may have. Without a class yet, the smallest limit of the school's shifts.
+pub fn block_limit(s: &SchoolSetup, l: &Lesson) -> u32 {
+    match lesson_shift(s, l) {
+        Some(sh) => block_limit_for_shift(s, sh),
+        None => s.shifts.iter().filter(|x| x.enabled).map(|sh| block_limit_for_shift(s, sh)).min().unwrap_or(LONGEST_BLOCK),
+    }
+}
+
+/// "single", "double", "triple", "4-period block".
+pub fn block_name(len: u32) -> String {
+    match len {
+        1 => "single".into(),
+        2 => "double".into(),
+        3 => "triple".into(),
+        n => format!("{n}-period block"),
+    }
+}
+
+/// Sessions longer than the school allows, in plain words. The limit and its reason are named.
+pub fn validate_block_lengths(s: &SchoolSetup) -> Vec<Issue> {
+    let mut out = Vec::new();
+    for (i, l) in s.lessons.iter().enumerate() {
+        let lim = block_limit(s, l);
+        if l.periods_per_card > lim {
+            let subject = s.master.subjects.iter().find(|x| x.id == l.subject).map_or("no subject", |x| x.name.trim());
+            let why = match lesson_shift(s, l).and_then(|sh| longest_day(s, sh).map(|n| (sh, n))) {
+                Some((sh, n)) if n < LONGEST_BLOCK => format!(
+                    " (no working day of the {} shift has more than {n} periods)", sh.name.trim()),
+                _ => String::new(),
+            };
+            out.push(err(format!(
+                "Lesson {} ({subject}) has sessions of {} periods in a row, but a session can be at most {lim} periods long{why}. Choose a shorter session, or split it into two lessons.",
+                i + 1, l.periods_per_card)));
+        }
+    }
+    out
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -171,8 +236,8 @@ pub fn validate(lessons: &[Lesson], m: &MasterData) -> Vec<Issue> {
         if l.cards_per_week == 0 {
             out.push(err(format!("{label} must be held at least once a week.")));
         }
-        if !(1..=3).contains(&l.periods_per_card) {
-            out.push(err(format!("{label}: a session can be 1, 2 or 3 periods long.")));
+        if l.periods_per_card == 0 {
+            out.push(err(format!("{label}: a session must be at least 1 period long.")));
         }
         for t in &l.teachers {
             if !m.teachers.iter().any(|x| &x.id == t) {
@@ -276,7 +341,55 @@ mod tests {
         assert!(m.iter().any(|x| x.contains("no subject")));
         assert!(m.iter().any(|x| x.contains("no class")));
         assert!(m.iter().any(|x| x.contains("at least once")));
-        assert!(m.iter().any(|x| x.contains("1, 2 or 3")));
+        let mut z = lesson(vec![part(None)], 0, 1);
+        z.id = "z".into();
+        assert!(validate(&[z], &s.master).iter().any(|x| x.message.contains("at least 1 period")));
+    }
+
+    #[test]
+    fn the_longest_block_is_six_or_the_longest_working_day() {
+        let mut s = school();
+        let l = lesson(vec![part(None)], 1, 1);
+        // default morning shift: 7 periods Monday-Thursday, 5 on Friday. A short day does not lower the limit.
+        assert_eq!(block_limit(&s, &l), 6);
+        s.shifts[0].days[4].truncate(2); // a 2-period Friday: still 6 (the block goes on other days)
+        assert_eq!(block_limit(&s, &l), 6);
+        for d in 0..4 {
+            s.shifts[0].days[d].truncate(5); // the longest day now has 5 periods
+        }
+        assert_eq!(block_limit(&s, &l), 5);
+        for d in 0..5 {
+            s.shifts[0].days[d].truncate(2); // every day 2 periods: never below 3
+        }
+        assert_eq!(block_limit(&s, &l), 3);
+        // no class yet: the smallest limit of the school's shifts
+        assert_eq!(block_limit(&s, &lesson(vec![], 1, 1)), 3);
+        assert_eq!(block_name(2), "double");
+        assert_eq!(block_name(4), "4-period block");
+    }
+
+    #[test]
+    fn too_long_blocks_are_named_with_the_limit_and_why() {
+        let mut s = school();
+        s.lessons = vec![lesson(vec![part(None)], 5, 1)];
+        assert!(validate_block_lengths(&s).is_empty());
+        s.lessons[0].periods_per_card = 4;
+        assert!(s.validate().iter().all(|i| i.level != "error"), "{:?}", s.validate());
+        s.lessons[0].periods_per_card = 6; // longer than Friday (5): allowed, it goes on Monday-Thursday
+        assert!(validate_block_lengths(&s).is_empty());
+        s.lessons[0].periods_per_card = 7;
+        let m = validate_block_lengths(&s);
+        assert_eq!(m.len(), 1);
+        assert_eq!(m[0].message, "Lesson 1 (Maths) has sessions of 7 periods in a row, but a session can be at most 6 periods long. Choose a shorter session, or split it into two lessons.");
+        // no day long enough: refused, with the reason
+        for d in 0..5 {
+            s.shifts[0].days[d].truncate(5);
+        }
+        s.lessons[0].periods_per_card = 6;
+        let m = validate_block_lengths(&s);
+        assert_eq!(m.len(), 1);
+        assert!(m[0].message.contains("6 periods in a row") && m[0].message.contains("at most 5 periods long"), "{}", m[0].message);
+        assert!(m[0].message.contains("(no working day of the Morning shift has more than 5 periods)"), "{}", m[0].message);
     }
 
     #[test]

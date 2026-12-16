@@ -1769,7 +1769,7 @@ fn editing_the_large_school_by_hand_stays_quick() {
 #[test]
 fn the_same_subject_limit_is_worked_out_for_each_group_of_students() {
     // Whole-class English five times a week from a teacher who works only 3 days (so sessions must share
-    // days), plus a reading lesson twice a week for Group 2 only.
+    // days), plus a reading lesson twice a week for Group 2 only, from a teacher who also works 3 days.
     //   Group 1 has 5 English sessions over 3 days  -> at most 2 a day
     //   Group 2 has 7 English sessions over 3 days  -> at most 3 a day
     // The solver used to apply the larger limit (3) to the whole class, so Group 1 could get 3 in a day
@@ -1780,13 +1780,23 @@ fn the_same_subject_limit_is_worked_out_for_each_group_of_students() {
     s.master.classes.push(c);
     let mut part_time = teacher("t");
     part_time.max_days_per_week = Some(3);
-    s.master.teachers.extend([part_time, teacher("u")]);
+    let mut also_part_time = teacher("u");
+    also_part_time.max_days_per_week = Some(3);
+    s.master.teachers.extend([part_time, also_part_time]);
     s.lessons.push(lesson("whole", &["t"], &["a"], 1, 5));
     let mut reading = lesson("reading", &["u"], &["a"], 1, 2);
     reading.parts[0].group_id = Some("g2".into());
     s.lessons.push(reading);
 
+    // 0.2.2: the days counted are those any session can use. With a full-time reading teacher Group 2
+    // could spread its 7 sessions over all 5 days, so its limit would be 2 (Group 1 stays at 2).
+    let mut full = s.clone();
+    full.master.teachers[1].max_days_per_week = None;
+    let fm = compile(&full);
+    assert_eq!((fm.subj_limit[0], fm.subj_limit[1]), (2, 2));
+
     let m = compile(&s);
+    assert_eq!((m.subj_limit[0], m.subj_limit[1]), (2, 3), "Group 1: 2 a day, Group 2: 3 a day");
     let whole: Vec<usize> = m.cards_of_lesson[0].clone();
     let read: Vec<usize> = m.cards_of_lesson[1].clone();
     let mut st = State::new(&m);
@@ -1807,4 +1817,168 @@ fn the_same_subject_limit_is_worked_out_for_each_group_of_students() {
         let bad = verify::check(&s, &r.timetable);
         assert!(bad.is_empty(), "seed {seed}: {bad:?}");
     }
+}
+
+// ---------- long blocks (0.2.2) ----------
+
+/// Every placed session sits in consecutive periods of one day, inside the day, and never across a
+/// "cannot be crossed" break.
+fn assert_blocks_whole(s: &SchoolSetup, r: &SolveReport) {
+    for c in &r.timetable.cards {
+        let sh = s.shifts.iter().find(|x| x.id == c.shift).unwrap();
+        let n = sh.days[c.day as usize].len() as u32;
+        assert!(c.period >= 1 && c.period as u32 + c.length - 1 <= n, "{c:?} runs past the end of the day");
+        for b in sh.breaks.iter().filter(|b| b.cannot_cross) {
+            let inside = (c.period as u32..c.period as u32 + c.length - 1).any(|p| p == b.after_period);
+            assert!(!inside, "{c:?} crosses the break after period {}", b.after_period);
+        }
+    }
+}
+
+fn lab_school() -> SchoolSetup {
+    // 8 periods, Monday-Friday, a break after period 4 that cannot be crossed
+    let mut s = school(8, 5);
+    s.shifts[0].breaks = vec![Break { after_period: 4, name: "Break".into(), cannot_cross: true }];
+    s.master.teachers.push(teacher("t"));
+    s.master.classes.push(class("a"));
+    s.master.rooms.push(room("lab"));
+    s.master.rooms.push(room("lab2"));
+    let mut three = lesson("lab3", &["t"], &["a"], 3, 2);
+    let mut four = lesson("lab4", &["t"], &["a"], 4, 1);
+    three.rooms = vec!["lab".into(), "lab2".into()];
+    four.rooms = vec!["lab".into(), "lab2".into()];
+    s.lessons = vec![three, four];
+    s
+}
+
+#[test]
+fn a_lab_of_3_plus_3_plus_4_is_placed_in_whole_blocks_on_three_days() {
+    let s = lab_school();
+    let r = must_solve(&s);
+    assert_blocks_whole(&s, &r);
+    let mut lens: Vec<u32> = r.timetable.cards.iter().map(|c| c.length).collect();
+    lens.sort();
+    assert_eq!(lens, vec![3, 3, 4]);
+    // one room for all periods of a block (a session has a single room), always one of the labs
+    assert!(r.timetable.cards.iter().all(|c| matches!(c.room.as_deref(), Some("lab") | Some("lab2"))));
+    let mut days: Vec<u8> = r.timetable.cards.iter().map(|c| c.day).collect();
+    days.sort();
+    days.dedup();
+    assert_eq!(days.len(), 3, "two rows of one subject still go on three different days");
+}
+
+#[test]
+fn blocks_of_up_to_six_are_placed_and_longer_ones_are_refused() {
+    let mut s = school(8, 5);
+    s.master.teachers.push(teacher("t"));
+    s.master.classes.push(class("a"));
+    s.lessons = vec![lesson("six", &["t"], &["a"], 6, 2), lesson("five", &["t"], &["a"], 5, 1)];
+    let r = must_solve(&s);
+    assert_blocks_whole(&s, &r);
+    // 7 is more than the longest block (6), even in an 8-period day
+    s.lessons = vec![lesson("seven", &["t"], &["a"], 7, 1)];
+    let r = run(&s);
+    assert_eq!(r.placed, 0);
+    assert!(r.unplaced[0].message.contains("from 1 to 6"), "{}", r.unplaced[0].message);
+    // a short Friday does not lower the limit: the 6-period block goes on another day
+    let mut s = school(8, 5);
+    s.shifts[0].days[4].truncate(5);
+    s.master.teachers.push(teacher("t"));
+    s.master.classes.push(class("a"));
+    s.lessons = vec![lesson("six", &["t"], &["a"], 6, 1)];
+    let r = must_solve(&s);
+    assert!(r.timetable.cards.iter().all(|c| c.day != 4));
+    // no day long enough: the longest day (5 periods) sets the limit, and the block is refused
+    for d in 0..4 {
+        s.shifts[0].days[d].truncate(5);
+    }
+    let r = run(&s);
+    assert_eq!(r.placed, 0);
+    assert!(r.unplaced[0].message.contains("from 1 to 5"), "{}", r.unplaced[0].message);
+}
+
+#[test]
+fn a_lab_skips_a_three_period_friday_and_uses_three_different_days() {
+    // Friday has 3 periods, the other days 7: the 4-period block can never go on Friday, but the lab
+    // still builds, and its three sessions (2 x 3 periods + 1 x 4 periods) fall on three different days.
+    let mut s = school(7, 5);
+    s.shifts[0].days[4].truncate(3);
+    s.master.teachers.push(teacher("t"));
+    s.master.classes.push(class("a"));
+    s.master.rooms.push(room("lab"));
+    let mut three = lesson("lab3", &["t"], &["a"], 3, 2);
+    let mut four = lesson("lab4", &["t"], &["a"], 4, 1);
+    three.rooms = vec!["lab".into()];
+    four.rooms = vec!["lab".into()];
+    s.lessons = vec![four, three];
+    assert_eq!(crate::lessons::block_limit(&s, &s.lessons[0]), 6, "a short Friday does not lower the limit");
+    assert!(s.validate().iter().all(|i| i.level != "error"), "{:?}", s.validate());
+    let m = model::compile(&s);
+    let four_card = m.cards_of_lesson[0][0];
+    assert!(m.cards[four_card].domain.iter().all(|x| x.day != 4), "the 4-period block has no start on Friday");
+    for seed in 1..=5 {
+        let r = run_with(&s, &[], Options { seed, ..Options::default() });
+        assert_eq!(r.placed, 3, "seed {seed}: {:?}", r.unplaced);
+        assert_blocks_whole(&s, &r);
+        let four_on: Vec<u8> = r.timetable.cards.iter().filter(|c| c.length == 4).map(|c| c.day).collect();
+        assert_eq!(four_on.len(), 1);
+        assert_ne!(four_on[0], 4, "seed {seed}: the 4-period block is never on Friday");
+        let mut days: Vec<u8> = r.timetable.cards.iter().map(|c| c.day).collect();
+        days.sort();
+        days.dedup();
+        assert_eq!(days.len(), 3, "seed {seed}: three lab sessions on three different days");
+    }
+}
+
+#[test]
+fn a_four_period_block_that_fits_only_two_days_does_not_let_the_subject_double_up() {
+    let mut s = lab_school();
+    // Wednesday to Friday the teacher is free only in periods 1-3: a 3-period block fits, a 4 does not
+    s.master.teachers[0].time_off = (2..5).flat_map(|d| (4..=8).map(move |p| off(d, p, 2))).collect();
+    let m = model::compile(&s);
+    let four = m.cards_of_lesson[1][0];
+    let mut four_days: Vec<u8> = m.cards[four].domain.iter().map(|x| x.day).collect();
+    four_days.dedup();
+    assert_eq!(four_days, vec![0, 1], "the 4-period block fits only on Monday and Tuesday");
+    // the subject can use all five days, so the limit stays at one a day
+    assert_eq!(m.subj_limit[0], 1);
+    let r = must_solve(&s);
+    assert_blocks_whole(&s, &r);
+    let mut days: Vec<u8> = r.timetable.cards.iter().map(|c| c.day).collect();
+    days.sort();
+    days.dedup();
+    assert_eq!(days.len(), 3);
+    // the independent checker agrees: two lab sessions on one day is a broken rule
+    let mut tt = r.timetable.clone();
+    let monday = tt.cards.iter().position(|c| c.length == 3).unwrap();
+    let other_day = tt.cards.iter().find(|c| c.length == 4).unwrap().day;
+    tt.cards[monday].day = other_day;
+    tt.cards[monday].period = if tt.cards.iter().any(|c| c.length == 4 && c.period == 1) { 6 } else { 1 };
+    assert!(verify::check(&s, &tt).iter().any(|b| b.contains("sessions of")), "{:?}", verify::check(&s, &tt));
+}
+
+#[test]
+fn a_teacher_who_works_only_two_days_really_does_share_a_day() {
+    let mut s = lab_school();
+    s.master.teachers[0].max_days_per_week = Some(2);
+    let m = model::compile(&s);
+    assert_eq!(m.subj_limit[0], 2, "3 sessions over the 2 days the teacher works");
+    let r = must_solve(&s);
+    assert_blocks_whole(&s, &r);
+}
+
+#[test]
+fn a_left_over_block_says_which_days_are_too_short() {
+    let mut s = school(8, 5);
+    s.shifts[0].days[4].truncate(6); // Friday: 6 periods
+    s.shifts[0].breaks = vec![Break { after_period: 3, name: "Break".into(), cannot_cross: true }];
+    s.master.teachers.push(teacher("t"));
+    s.master.classes.push(class("a"));
+    // Monday-Thursday hold one 4-period block each (periods 4-8); Friday is 3 + 3
+    s.lessons = vec![lesson("l", &["t"], &["a"], 4, 5)];
+    let r = run(&s);
+    assert_eq!(r.placed, 4);
+    assert_blocks_whole(&s, &r);
+    let msg = &r.unplaced[0].message;
+    assert!(msg.contains("On Friday there are only 3 periods in a row (a short day, or a break that cannot be crossed), so this 4-period block cannot go there."), "{msg}");
 }

@@ -53,7 +53,7 @@ th { background: var(--cream); }
   <h3>Windows</h3>
   <p>Double-click the <b>setup .exe</b> file and follow the steps. Then open <b>Timewizer</b> from the Start menu. If Windows shows <b>"Windows protected your PC"</b>, press <b>More info</b>, then <b>Run anyway</b> (the installer is not signed yet). School IT staff can use the <b>.msi</b> file instead. Double-clicking a saved school file (<kbd>.twz</kbd>) opens it in Timewizer.</p>
   <h3>Ubuntu</h3>
-  <p>On Ubuntu, double-click the <b>.deb</b> file and press Install (or run <kbd>sudo apt install ./Timewizer_0.2.0_amd64.deb</kbd> in a terminal). Then open <b>Timewizer</b> from the applications menu.</p>
+  <p>On Ubuntu, double-click the <b>.deb</b> file and press Install (or run <kbd>sudo apt install ./Timewizer_0.2.2_amd64.deb</kbd> in a terminal). Then open <b>Timewizer</b> from the applications menu.</p>
   <p>You can also use the <b>AppImage</b> file instead: right-click it, choose Properties, allow it to run as a program, then double-click it. Nothing is installed.</p>
   <p>When Timewizer starts, a short animation plays (under two seconds). Click or press any key to skip it. To switch it off, open a school and go to <b>School setup &gt; Preferences</b>. It is never shown when you open a school file by double-clicking it, or when the computer is set to reduce motion.</p>
   <h3>Start a school</h3>
@@ -101,7 +101,7 @@ th { background: var(--cream); }
 <section>
   <div class="eyebrow">Lessons</div>
   <h2>4. Lessons</h2>
-  <p>A <b>lesson</b> says who teaches which subject to which class, how many sessions a week, and how long each is (single, double or triple period). The words used everywhere in Timewizer:</p>
+  <p>A <b>lesson</b> says who teaches which subject to which class, how many sessions a week, and how long each is: single, double, triple, or up to 6 periods in a row (a <b>block</b>). The longest block is 6 periods, or the number of periods in the longest school day of the class's shift if that is smaller. A block is only placed on days long enough for it: if Friday has 3 periods, a 4-period lab goes on another day, and <b>Check before building</b> says so. A block always stays in one shift, in periods next to each other, in one room, and never runs across a break marked "cannot be crossed". The words used everywhere in Timewizer:</p>
   <table>
     <tr><th>Word</th><th>Meaning</th></tr>
     <tr><td>Lesson</td><td>One row in the Lessons list, for example "English · 6A".</td></tr>
@@ -111,6 +111,17 @@ th { background: var(--cream); }
   <figure><img src="../screenshots/light/11-lessons-with-link.png" alt="" style="max-height: 92mm; object-fit: cover; object-position: top;"><figcaption>A lesson with its teacher, rooms and a "same time" link.</figcaption></figure>
   <h3>Same time</h3>
   <p>Some lessons must happen together, for example two halves of a class swapping ICT and Library, or electives across sections. In the lesson, use <b>Must happen at the same time as</b>. Session 1 of each linked lesson is placed together, with its own room.</p>
+  <h3>Example: a lab of 10 periods a week, as 3 + 3 + 4</h3>
+  <p>A lesson has one session length, so a lab split into 3 + 3 + 4 periods is entered as two lessons:</p>
+  <ol>
+    <li><b>Lessons &gt; Add lesson</b>. Subject <i>Lab</i>, Session length <i>Triple (3 periods)</i>, Sessions per week <i>2</i>. Press <b>Add a class</b> and choose the class, tick the teacher, and tick the lab under <b>Rooms this lesson can use</b>.</li>
+    <li><b>Add lesson</b> again. Subject <i>Lab</i>, Session length <i>4 periods in a row</i>, Sessions per week <i>1</i>, the same class, teacher and lab.</li>
+    <li>On the <b>Teachers</b> page, check that the teacher's <b>Most periods in a row</b> is at least 4 (or empty).</li>
+    <li><b>Check before building</b>. Timewizer puts the three lab sessions on three different days (both lessons have the same subject, and Rules &amp; limits allows one session of a subject a day). If a day is too short for the 4-period block, for example because of a break that cannot be crossed, the check names that day.</li>
+  </ol>
+  <h3>Finding a lesson in a long list</h3>
+  <p>Above the list are a <b>search box</b> and four filters: <b>subject</b>, <b>teacher</b>, <b>class</b> and <b>room</b>. They work together: a lesson is shown only if it matches all of them. The search box looks in subject, teacher, class and room names (short and full); type several words to narrow it down, for example <i>math 7a</i>. Capital letters and accents do not matter. The room filter also finds lessons that use a class's own classroom. The line under the filters says, for example, <b>Showing 12 of 500 lessons</b>, and <b>Clear filters</b> shows every lesson again. In a long list the first 200 lessons are shown, with <b>Show more</b> at the bottom; the count always includes every lesson that matches.</p>
+  <p>The filters stay in place while you edit, add or delete lessons. A lesson you are editing stays on screen even if it no longer matches (it says so), so it never disappears while you work on it.</p>
   <h3>Copy lessons to other classes</h3>
   <p>Press <b>Copy lessons to other classes…</b>, choose the class to copy from and the classes to copy to. A preview shows what will be added, and nothing changes until you press the button at the bottom. Then change the teachers if they differ.</p>
   <p><b>Workload</b> shows each class and teacher: periods used compared with periods available.</p>
@@ -159,6 +170,7 @@ th { background: var(--cream); }
     <tr><td>Save CSV</td><td>The timetables you ticked in one CSV file (opens in Excel or LibreOffice): a block for each class, teacher or room, and the master timetable, with the period times.</td></tr>
     <tr><td>Save lesson list (CSV)</td><td>A plain list with one line for each lesson session, for sorting, filtering or other programs.</td></tr>
   </table>
+  <p>Names in Greek, Cyrillic and other alphabets print correctly in PDFs, pictures, Excel and CSV files.</p>
   <div class="tip"><b>Tip:</b> the master timetable has many small boxes. It is easiest to read on A3.</div>
 </section>
 

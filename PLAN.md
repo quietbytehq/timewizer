@@ -103,6 +103,11 @@ Each milestone ends with something the owner can **run and test**. Do not start 
 - [x] Stage 5: teacher substitutions (absences, cover suggestions, cover sheets); plan in docs/stage5-plan.md
 - [x] Stage 6: Excel and CSV export of class, teacher, room and master timetables
 
+## Version 0.2.2 (built as 0.2.1; 0.2.1 was released separately with a PDF font fix)
+- [x] Stage 1: Lessons page search box and subject, teacher, class and room filters
+- [x] Stage 2a: sessions of up to 6 periods in a row (plan in docs/block-length.md)
+- [x] Stage 2b: PDFs show Greek, Cyrillic and other alphabets (embedded Noto Sans)
+
 ## Later (Phase 2)
 - [x] Windows installer (NSIS .exe + .msi, built by GitHub Actions; not yet tested on a real Windows PC)
 - [ ] aSc Timetables XML import / export

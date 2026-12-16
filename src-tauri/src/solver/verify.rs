@@ -165,16 +165,14 @@ pub fn check_with(s: &SchoolSetup, t: &Timetable, enforce: Enforce) -> Vec<Strin
 
     // most sessions of one subject per class bucket per day
     let mut totals: HashMap<(String, u32, String), u32> = HashMap::new();
-    let mut usable_min: HashMap<(String, String), u32> = HashMap::new();
+    // the same limits as the solver: worked out per group of students from the days its sessions can use
+    let limits = super::model::subject_limits_by_id(s);
     for l in &s.lessons {
         if l.subject.is_empty() {
             continue;
         }
-        let u = usable_days.get(&l.id).copied().unwrap_or(0);
         for part in &l.parts {
             let Some(c) = m.classes.iter().find(|x| x.id == part.class_id) else { continue };
-            let e = usable_min.entry((c.id.clone(), l.subject.clone())).or_insert(u);
-            *e = (*e).min(u);
             let mask = part_mask(c, part.group_id.as_deref());
             for b in 0..64u32 {
                 if mask >> b & 1 == 1 {
@@ -186,12 +184,9 @@ pub fn check_with(s: &SchoolSetup, t: &Timetable, enforce: Enforce) -> Vec<Strin
     if enforce.subject_day {
         for ((cid, bit, subj, d), n) in &subj_day {
             let c = m.classes.iter().find(|x| &x.id == cid).unwrap();
-            let days = s.shifts.iter().find(|x| x.id == c.shift).map_or(1, |sh| {
-                (0..s.days.len()).filter(|&i| s.days[i].working && sh.days.get(i).map_or(false, |p| !p.is_empty())).count().max(1)
-            }) as u32;
-            let days = days.min(usable_min.get(&(cid.clone(), subj.clone())).copied().unwrap_or(u32::MAX)).max(1);
             let total = totals.get(&(cid.clone(), *bit, subj.clone())).copied().unwrap_or(0);
-            let limit = s.settings.max_same_subject_per_day.max(1).max((total + days - 1) / days);
+            let limit = limits.get(&(cid.clone(), *bit, subj.clone())).copied()
+                .unwrap_or_else(|| s.settings.max_same_subject_per_day.max(1).max(total));
             if *n > limit {
                 bad.push(format!("class {} has {n} sessions of {subj} on day {d} (max {limit})", c.name));
             }

@@ -1,7 +1,7 @@
 // A tiny drawing surface with two back ends: a PDF page and a canvas (for PNG and the preview).
 // Everything is measured in millimetres on the paper, so both back ends look the same.
 import { jsPDF } from 'jspdf'
-import { ensureUnicodeFonts } from './pdf-fonts'
+import { fontFor } from './fonts'
 
 export interface RectStyle { fill?: string; stroke?: string; lw?: number; r?: number }
 export interface TextStyle { size: number; bold?: boolean; color?: string; align?: 'left' | 'center' | 'right'; serif?: boolean; italic?: boolean }
@@ -86,18 +86,20 @@ export class PdfInk implements Ink {
   private doc: jsPDF
   readonly w: number
   readonly h: number
-  constructor(doc: jsPDF, w: number, h: number) {
-    this.doc = doc; this.w = w; this.h = h
-    ensureUnicodeFonts(doc)
+  /** `unicode`: Noto Sans was added to the document (see fonts.ts), for text the built-in fonts cannot show. */
+  private unicode: boolean
+  constructor(doc: jsPDF, w: number, h: number, unicode = false) {
+    this.doc = doc; this.w = w; this.h = h; this.unicode = unicode
   }
   private rgb(hex: string): [number, number, number] {
     const m = /^#?([0-9a-f]{6})$/i.exec(hex)
     const v = m ? parseInt(m[1], 16) : 0
     return [(v >> 16) & 255, (v >> 8) & 255, v & 255]
   }
-  private setFont(st: TextStyle) {
-    this.doc.setFont(st.serif ? 'DejaVuSerif' : 'DejaVuSans', st.italic ? (st.bold ? 'bolditalic' : 'italic') : st.bold ? 'bold' : 'normal')
+  /** Sets the font for this text and returns the text as it can be written. */
+  private setFont(st: TextStyle, s: string): string {
     this.doc.setFontSize(st.size)
+    return fontFor(this.doc, s, st.serif ? 'times' : 'helvetica', st.italic ? (st.bold ? 'bolditalic' : 'italic') : st.bold ? 'bold' : 'normal', this.unicode)
   }
   rect(x: number, y: number, w: number, h: number, s: RectStyle) {
     const d = this.doc
@@ -112,13 +114,12 @@ export class PdfInk implements Ink {
     this.doc.setDrawColor(...this.rgb(color)); this.doc.setLineWidth(lw); this.doc.line(x1, y1, x2, y2)
   }
   text(s: string, x: number, y: number, st: TextStyle) {
-    this.setFont(st)
+    const t = this.setFont(st, s)
     this.doc.setTextColor(...this.rgb(st.color ?? '#000000'))
-    this.doc.text(s, x, y, { baseline: 'top', align: st.align ?? 'left' })
+    this.doc.text(t, x, y, { baseline: 'top', align: st.align ?? 'left' })
   }
   measure(s: string, st: TextStyle) {
-    this.setFont(st)
-    return this.doc.getTextWidth(s)
+    return this.doc.getTextWidth(this.setFont(st, s))
   }
   image(dataUrl: string, x: number, y: number, w: number, h: number) {
     this.doc.addImage(dataUrl, 'PNG', x, y, w, h)

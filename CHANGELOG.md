@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.2
+
+Lessons page
+- Search box and filters for subject, teacher, class and room above the lesson list. They combine (a lesson must match all of them), show "Showing N of M lessons", and **Clear filters** brings every lesson back.
+- The filters stay in place while lessons are edited, added or deleted. The lesson being edited stays on screen even if it no longer matches, and says so.
+- Search ignores capital letters and accents and works with any alphabet (for example Greek).
+- Long lists (lessons, teachers, classes, rooms) draw their first 200 entries and a **Show more** button, so filtering a 1,800-lesson school takes a fraction of a second. The count always covers every matching lesson.
+
+Longer blocks
+- A session can now be up to 6 periods in a row (before: 3), or the number of periods in the longest school day of the class's shift if that is smaller. A short day (for example a 3-period Friday) does not lower the limit: a block is only placed on the days it fits, and Check before building names the days it skips. It is refused only when no day can hold it. A lab of 10 periods a week can be entered as "2 × 3 periods" and "1 × 4 periods"; the user guide has the steps.
+- The lesson editor, the checks, building and import all use this one limit. Blocks keep the rules of double periods: one shift, periods next to each other, one room, never across a break that cannot be crossed.
+- New plain-language messages: which days are too short for a block (Check before building and the Build page), a block longer than a teacher's "most periods in a row" or "most periods per day", and when a subject's sessions can only go on fewer days than they need.
+- Fix: when one lesson of a subject could use only a few days (for example a 4-period block), the "one session of a subject a day" rule was loosened for all lessons of that subject in that class. Now the days any of its sessions can use are counted.
+- School files do not change: old files open as they are, and files with long blocks stay in the same format.
+
+PDF font for other alphabets
+- Greek, Cyrillic and other non-Western names in PDFs (timetables and the substitutions cover sheet) now use Noto Sans (SIL Open Font License 1.1, see THIRD-PARTY-NOTICES.md) instead of the DejaVu fonts of 0.2.1. The font files are about 250 KB instead of 4 MB, and they load only when a PDF is made, so the app starts as quickly as before.
+- Text in Western letters looks exactly as in 0.2.0, and PDFs with only Western names carry no extra font.
+- Headings in those letters print without serifs, and italic notes print upright (0.2.1 had serif and italic styles).
+
 ## 0.2.1
 
 PDF export

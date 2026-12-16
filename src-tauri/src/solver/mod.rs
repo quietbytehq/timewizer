@@ -348,6 +348,50 @@ pub fn solve(
     }
 }
 
+/// " On Friday there are only 3 periods in a row (...), so this 4-period block cannot go there." for each
+/// working day too short for the block, or empty. Only the shape of the day counts here (periods and
+/// breaks that cannot be crossed), not time off.
+fn short_days(m: &Model, v: usize) -> String {
+    let c = &m.cards[v];
+    if c.len < 2 {
+        return String::new();
+    }
+    let mut by_run: Vec<(usize, Vec<String>)> = Vec::new();
+    for d in 0..m.nd {
+        let per = m.periods[c.shift][d];
+        if per == 0 {
+            continue;
+        }
+        let (mut best, mut run) = (0, 0);
+        for p in 0..per {
+            if p > 0 && !m.cross_ok[c.shift][p] {
+                run = 0;
+            }
+            run += 1;
+            best = best.max(run);
+        }
+        if best < c.len {
+            match by_run.iter_mut().find(|x| x.0 == best) {
+                Some(e) => e.1.push(m.day_names[d].clone()),
+                None => by_run.push((best, vec![m.day_names[d].clone()])),
+            }
+        }
+    }
+    by_run.sort();
+    let block = crate::lessons::block_name(c.len as u32);
+    by_run
+        .into_iter()
+        .map(|(run, days)| {
+            let list = match days.len() {
+                1 => days[0].clone(),
+                k => format!("{} and {}", days[..k - 1].join(", "), days[k - 1]),
+            };
+            format!(" On {list} there {} only {run} {} in a row (a short day, or a break that cannot be crossed), so this {block} cannot go there.",
+                if run == 1 { "is" } else { "are" }, if run == 1 { "period" } else { "periods" })
+        })
+        .collect()
+}
+
 /// Plain-English reason why a card is still unplaced.
 fn explain(m: &Model, st: &State, v: usize) -> (String, String) {
     let c = &m.cards[v];
@@ -389,8 +433,9 @@ fn explain(m: &Model, st: &State, v: usize) -> (String, String) {
             consider("the allowed rooms".into(), free);
         }
         let who = worst.map(|(f, n)| format!(" {n} has only {} possible start {}.", f, if f == 1 { "time" } else { "times" })).unwrap_or_default();
+        let days = short_days(m, v);
         return (
-            format!("{title} has no time when everyone it needs is free at once (time off and breaks remove every option).{who}"),
+            format!("{title} has no time when everyone it needs is free at once (time off and breaks remove every option).{who}{days}"),
             "Free up some time-off cells, allow breaks to be crossed, or make the session shorter.".into(),
         );
     }
@@ -422,9 +467,10 @@ fn explain(m: &Model, st: &State, v: usize) -> (String, String) {
     let n = c.domain.len();
     (
         format!(
-            "{title} could not be fitted in. It has {} to choose from, and each was already taken. Most often in the way: {}.",
+            "{title} could not be fitted in. It has {} to choose from, and each was already taken. Most often in the way: {}.{}",
             plural(n, "possible time", "possible times"),
-            top.join(", ")
+            top.join(", "),
+            short_days(m, v)
         ),
         "Reduce what the busiest of these has to do, free up their time-off cells, add another room or teacher, or make a session shorter. You can also try generating again.".into(),
     )

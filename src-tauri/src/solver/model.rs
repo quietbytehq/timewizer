@@ -195,6 +195,34 @@ pub fn usable_days_by_lesson(s: &SchoolSetup) -> HashMap<String, u32> {
         .collect()
 }
 
+/// The days (bit d = day d) on which card `v` can start, and on how many of them it can really go
+/// (a teacher who works only some days a week caps that number).
+fn usable_day_mask(model: &Model, v: usize) -> (u64, usize) {
+    let mask = model.cards[v].domain.iter().fold(0u64, |a, x| a | 1 << x.day);
+    let mut u = mask.count_ones() as usize;
+    for &t in &model.cards[v].teachers {
+        if let Some(mx) = model.max_days[t] {
+            u = u.min(mx as usize);
+        }
+    }
+    (mask, u)
+}
+
+/// The most sessions of each subject a group of students may have on one day, as the solver works it
+/// out: (class id, bucket, subject id) -> limit. The timetable checker uses the same numbers.
+pub fn subject_limits_by_id(s: &SchoolSetup) -> HashMap<(String, u32, String), u32> {
+    let m = compile(s);
+    let mut out = HashMap::new();
+    for (ci, c) in s.master.classes.iter().enumerate() {
+        for (si, sub) in s.master.subjects.iter().enumerate() {
+            for b in 0..64u32 {
+                out.insert((c.id.clone(), b, sub.id.clone()), m.subj_limit[(ci * m.nsub + si) * 64 + b as usize]);
+            }
+        }
+    }
+    out
+}
+
 fn usable_days(model: &Model, v: usize) -> usize {
     let mut d: Vec<u8> = model.cards[v].domain.iter().map(|x| x.day).collect();
     d.dedup();
@@ -252,8 +280,9 @@ pub fn compile(s: &SchoolSetup) -> Model {
     for l in &s.lessons {
         let title = crate::links::lesson_title(s, &l.id);
         let mut broken: Option<String> = None;
-        if !(1..=3).contains(&l.periods_per_card) {
-            broken = Some(format!("{title}: the session length must be 1, 2 or 3 periods."));
+        let longest = crate::lessons::block_limit(s, l);
+        if !(1..=longest).contains(&l.periods_per_card) {
+            broken = Some(format!("{title}: a session can be from 1 to {longest} periods long, not {}.", l.periods_per_card));
         }
         let mut teachers = Vec::new();
         for t in &l.teachers {
@@ -322,7 +351,7 @@ pub fn compile(s: &SchoolSetup) -> Model {
             classes,
             pool: l.rooms.iter().filter_map(|r| m.rooms.iter().position(|x| &x.id == r)).collect(),
             shift,
-            len: l.periods_per_card.clamp(1, 3) as usize,
+            len: l.periods_per_card.clamp(1, crate::lessons::LONGEST_BLOCK) as usize,
             cpw: l.cards_per_week,
             subject: m.subjects.iter().position(|x| x.id == l.subject),
         });
@@ -410,46 +439,43 @@ pub fn compile(s: &SchoolSetup) -> Model {
     }
 
     // ---- most sessions of one subject per class per day ----
-    let mut count: HashMap<(usize, usize), [u32; 64]> = HashMap::new();
-    let mut usable_min: HashMap<(usize, usize), usize> = HashMap::new();
-    for c in &model.cards {
-        let mut used: Vec<u8> = c.domain.iter().map(|x| x.day).collect();
-        used.dedup();
-        let mut usable = used.len();
-        for &t in &c.teachers {
-            if let Some(mx) = model.max_days[t] {
-                usable = usable.min(mx as usize);
-            }
-        }
-        for mb in &c.members {
-            if let Some(sub) = mb.subject {
-                for &(ci, _) in &mb.classes {
-                    let e = usable_min.entry((ci, sub)).or_insert(usable);
-                    *e = (*e).min(usable);
-                }
-            }
+    // The limit belongs to each group of students (atomic bucket). If a bucket has more sessions of a
+    // subject than days they can use, it is raised just enough. The days counted are those on which
+    // *any* of its sessions of the subject can go (so a 4-period block that fits on only two days does
+    // not let the other sessions double up), and never fewer than one lesson needs on its own (a lesson
+    // of 5 sessions from a teacher who works 3 days must have 2 on some day).
+    #[derive(Default)]
+    struct Bucket {
+        sessions: u32,
+        days: u64,
+        cap: usize,
+        own_need: u32,
+    }
+    let mut buckets: HashMap<(usize, usize, usize), Bucket> = HashMap::new();
+    for v in 0..model.cards.len() {
+        let (days, cap) = usable_day_mask(&model, v);
+        for mb in &model.cards[v].members {
             let Some(sub) = mb.subject else { continue };
+            let cpw = bases[mb.lesson].cpw;
             for &(ci, mask) in &mb.classes {
-                let e = count.entry((ci, sub)).or_insert([0; 64]);
-                for b in 0..64 {
-                    if mask >> b & 1 == 1 {
-                        e[b] += 1;
-                    }
+                for bit in (0..64).filter(|b| mask >> b & 1 == 1) {
+                    let e = buckets.entry((ci, sub, bit)).or_default();
+                    e.sessions += 1;
+                    e.days |= days;
+                    e.cap = e.cap.max(cap);
+                    e.own_need = e.own_need.max(cpw.div_ceil(cap.max(1) as u32));
                 }
             }
         }
     }
-    for ((ci, sub), e) in count {
-        let days = (0..nd)
+    for ((ci, sub, bit), e) in buckets {
+        let shift_days = (0..nd)
             .filter(|&d| s.shifts.iter().position(|x| x.id == m.classes[ci].shift).map_or(false, |sh| model.periods[sh][d] > 0))
-            .count()
-            .min(usable_min.get(&(ci, sub)).copied().unwrap_or(usize::MAX))
-            .max(1) as u32;
-        for (b, &n) in e.iter().enumerate() {
-            let need = (n + days - 1) / days;
-            let cur = &mut model.subj_limit[(ci * nsub + sub) * 64 + b];
-            *cur = (*cur).max(need);
-        }
+            .count();
+        let days = shift_days.min((e.days.count_ones() as usize).min(e.cap)).max(1) as u32;
+        let need = e.sessions.div_ceil(days).max(e.own_need);
+        let cur = &mut model.subj_limit[(ci * nsub + sub) * 64 + bit];
+        *cur = (*cur).max(need);
     }
 
     // ---- difficulty (blueprint section 7, phase 1) ----

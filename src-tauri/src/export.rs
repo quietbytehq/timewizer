@@ -643,4 +643,51 @@ mod tests {
         assert_eq!(crate::db::load(&p).unwrap().logo, None);
         let _ = std::fs::remove_file(p);
     }
+
+    /// The sample school with 6A's Computer Studies as one 4-period block on Monday, periods 4-7.
+    fn built_with_a_four_period_block() -> SchoolSetup {
+        let mut s = built();
+        let c6a = s.master.classes.iter().find(|c| c.name == "Grade 6 A").unwrap().id.clone();
+        let cs = s.master.subjects.iter().find(|x| x.name == "Computer Studies").unwrap().id.clone();
+        let li = s.lessons.iter().position(|l| l.subject == cs && l.parts.iter().any(|p| p.class_id == c6a)).unwrap();
+        s.lessons[li].periods_per_card = 4;
+        let id = s.lessons[li].id.clone();
+        let of_6a: Vec<String> = s.lessons.iter().filter(|l| l.parts.iter().any(|p| p.class_id == c6a)).map(|l| l.id.clone()).collect();
+        let t = s.timetable.as_mut().unwrap();
+        t.cards.retain(|c| c.lesson_id == id || !(of_6a.contains(&c.lesson_id) && c.day == 0 && (4..=7).contains(&c.period)));
+        let c = t.cards.iter_mut().find(|c| c.lesson_id == id).unwrap();
+        (c.day, c.period, c.length) = (0, 4, 4);
+        s
+    }
+
+    #[test]
+    fn a_four_period_block_is_one_session_over_four_periods_in_every_export() {
+        use calamine::{open_workbook, Reader, Xlsx};
+        let s = built_with_a_four_period_block();
+        // lesson list: one row, from the start of period 4 to the end of period 7
+        let rows = session_rows(&s);
+        let r = rows.iter().find(|r| r.subject == "Computer Studies" && r.classes == vec!["Grade 6 A".to_string()]).unwrap();
+        assert_eq!((r.day, r.period, r.length), (0, 4, 4));
+        let mon = &s.shifts[0].days[0];
+        assert_eq!((r.starts.as_str(), r.ends.as_str()), (mon[3].start.as_str(), mon[6].end.as_str()));
+        let text = csv_text(&s).unwrap();
+        let mut rd = csv::Reader::from_reader(text.trim_start_matches('\u{FEFF}').as_bytes());
+        let rec = rd.records().map(|r| r.unwrap()).find(|r| &r[0] == "Grade 6 A" && &r[1] == "Computer Studies").unwrap();
+        assert_eq!((&rec[5], &rec[6]), ("4", "4"), "first period 4, 4 periods");
+        // timetables CSV: the first period names it, the next three say "continued"
+        let t = timetables_csv(&s, &only_class(&s, "Grade 6 A")).unwrap();
+        let lines: Vec<&str> = t.trim_start_matches('\u{FEFF}').lines().collect();
+        let monday = |p: usize| lines[1 + p].split(',').nth(2).unwrap().to_string();
+        assert!(!monday(4).is_empty() && !monday(4).contains("continued"), "{}", monday(4));
+        for p in 5..=7 {
+            assert_eq!(monday(p), "Computer Studies (continued)", "period {p}");
+        }
+        // Excel: the same in the class sheet
+        let f = std::env::temp_dir().join(format!("tw-block-{}.xlsx", std::process::id()));
+        write_excel(&s, &f, &only_class(&s, "Grade 6 A")).unwrap();
+        let mut wb: Xlsx<_> = open_workbook(&f).unwrap();
+        let cells: Vec<String> = wb.worksheet_range("Classes").unwrap().rows().flat_map(|r| r.iter().map(|c| c.to_string())).collect();
+        assert_eq!(cells.iter().filter(|c| c.as_str() == "Computer Studies (continued)").count(), 3, "{cells:?}");
+        let _ = std::fs::remove_file(&f);
+    }
 }

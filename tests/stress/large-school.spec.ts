@@ -196,6 +196,61 @@ test('every page of the app opens quickly with the large school loaded', async (
   await go(page, 'Lessons')
   const worst = Math.max(...slowest.map(([, v]) => v))
   results['WORST page opening'] = worst
+
+  // Lessons page filters with about 1,800 lessons (4,500 sessions): each change must feel instant
+  const status = page.getByRole('status').filter({ hasText: /^Showing/ })
+  await expect(status).toHaveText(/^Showing ([\d,]+) of \1 lessons$/)
+  const all = (await status.textContent())!.match(/of ([\d,]+)/)![1]
+  const shows = (re: RegExp) => expect(status).toHaveText(re)
+  // only the first 200 rows are drawn; "Show more" draws the next 200
+  const n = Number(all.replace(/,/g, ''))
+  await expect(page.getByRole('button', { name: `Show more (${(n - 200).toLocaleString('en')} more lessons)` })).toBeVisible()
+  await timed(page, 'lessons: show more', async () => {
+    await page.getByRole('button', { name: /^Show more/ }).click()
+    await expect(page.getByRole('button', { name: `Show more (${(n - 400).toLocaleString('en')} more lessons)` })).toBeVisible()
+  })
+  await timed(page, 'lessons: filter by class', async () => {
+    await page.getByLabel('Filter by class').selectOption({ index: 1 })
+    await shows(new RegExp(`^Showing \\d+ of ${all} lessons$`))
+  })
+  await timed(page, 'lessons: add a subject filter', async () => {
+    await page.getByLabel('Filter by subject').selectOption({ index: 1 })
+  })
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await timed(page, 'lessons: type "mathematics" in the search box', async () => {
+    await page.getByLabel('Search lessons').pressSequentially('mathematics')
+    await expect(status).not.toHaveText(`Showing ${all} of ${all} lessons`)
+  })
+  const typingBlock = results['lessons: type "mathematics" in the search box · longest main-thread block']
+  await timed(page, 'lessons: edit a lesson while filtered', async () => {
+    const before = await status.textContent()
+    await page.getByLabel('Sessions per week').fill('2')
+    await expect(status).toHaveText(before!)
+  })
+  await timed(page, 'lessons: clear filters', async () => {
+    await page.getByRole('button', { name: 'Clear filters' }).click()
+    await shows(new RegExp(`^Showing ${all} of ${all} lessons$`))
+  })
+
+  // a lesson added to the 1,800 is placed at the end, far beyond the first 200 rows drawn: it is still
+  // drawn (at the bottom of the list) and open in the editor, and the count includes it
+  const listButtons = page.locator('.lg\\:grid-cols-\\[260px_1fr\\] > section').first().locator('button')
+  await page.getByRole('button', { name: 'Add lesson' }).click()
+  await shows(new RegExp(`^Showing ${(n + 1).toLocaleString('en')} of ${(n + 1).toLocaleString('en')} lessons$`))
+  await expect(page.getByRole('button', { name: /^No subject/ })).toBeVisible()
+  await expect(page.getByRole('combobox').filter({ hasText: 'Choose a subject…' })).toHaveValue('')
+  await expect(page.getByRole('button', { name: `Show more (${(n + 1 - 201).toLocaleString('en')} more lessons)` })).toBeVisible()
+  await expect(listButtons).toHaveCount(201 + 2) // 200 rows + the new lesson, then "Show more" and "Add lesson"
+  // editing it keeps it there, and the count holds
+  await page.getByLabel('Sessions per week').fill('3')
+  await expect(page.getByRole('button', { name: /^No subject.*3 × 1/ })).toBeVisible()
+  page.once('dialog', d => d.accept())
+  await page.getByRole('button', { name: 'Delete lesson' }).click()
+  await shows(new RegExp(`^Showing ${all} of ${all} lessons$`))
+  await expect(page.getByRole('button', { name: /^No subject/ })).toHaveCount(0)
+
   expect(errors).toEqual([])
   expect(worst).toBeLessThan(2500)
+  for (const k of ['lessons: filter by class', 'lessons: add a subject filter', 'lessons: clear filters', 'lessons: show more']) expect(results[k], k).toBeLessThan(500)
+  expect(typingBlock, 'typing in the search box').toBeLessThan(200)
 })

@@ -34,7 +34,7 @@ const HELP: [(&str, &str); 5] = [
     ("Teachers", "Shifts: names separated by commas, e.g. Morning, Afternoon. Empty means all shifts. The four limits are optional."),
     ("Classes", "Shift must be one of your shifts. Class teacher and Home classroom must already exist (name or short name)."),
     ("Rooms", "Building is created automatically if it is new. Capacity is optional."),
-    ("Lessons", "Teachers, Classes and Rooms: separated by commas. To use one group of a class write Class:Group, e.g. 5A:Boys. Periods per session is 1, 2 or 3."),
+    ("Lessons", "Teachers, Classes and Rooms: separated by commas. To use one group of a class write Class:Group, e.g. 5A:Boys. Periods per session is 1 (single), 2 (double), 3 (triple) or up to 6 periods in a row (no longer than the class's longest school day; a long block goes only on the days it fits)."),
 ];
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -381,10 +381,11 @@ pub fn apply(mut setup: SchoolSetup, tables: Vec<(String, Table)>) -> ImportRepo
                         bad("Please give at least one class.".into());
                         ok = false;
                     }
+                    let longest = crate::lessons::block_limit(&setup, &Lesson { parts: parts.clone(), ..Default::default() });
                     let ppc = number(&rows.get(row, "Periods per session")).map(|v| v.unwrap_or(1));
                     let cpw = number(&rows.get(row, "Sessions per week")).map(|v| v.unwrap_or(0));
                     match (ppc, cpw) {
-                        (Ok(p), Ok(c)) if (1..=3).contains(&p) && c >= 1 => {
+                        (Ok(p), Ok(c)) if (1..=longest).contains(&p) && c >= 1 => {
                             // The same lesson twice (importing a file again) is left alone.
                             let same = |x: &Lesson| {
                                 let eq = |a: &[String], b: &[String]| a.len() == b.len() && a.iter().all(|i| b.contains(i));
@@ -401,7 +402,8 @@ pub fn apply(mut setup: SchoolSetup, tables: Vec<(String, Table)>) -> ImportRepo
                                 added.lessons += 1;
                             }
                         }
-                        (Ok(p), Ok(_)) if !(1..=3).contains(&p) => bad("Periods per session must be 1, 2 or 3.".into()),
+                        (Ok(p), Ok(_)) if !(1..=longest).contains(&p) => bad(format!(
+                            "Periods per session must be from 1 to {longest} (the longest session that fits in a school day of this class).")),
                         _ => bad("Sessions per week must be a whole number, 1 or more.".into()),
                     }
                 }
@@ -602,7 +604,7 @@ mod tests {
     fn reports_row_and_problem_and_skips_bad_rows() {
         let r = apply(base(), vec![
             csv("subjects", "Name,Short name\nMaths,MA\n,XX\nMaths,M2\nArt,AR\n"),
-            csv("lessons", "Subject,Teachers,Classes,Periods per session,Sessions per week\nPhysics,,5A,1,2\nArt,,5A,4,2\nArt,,,1,1\n"),
+            csv("lessons", "Subject,Teachers,Classes,Periods per session,Sessions per week\nPhysics,,5A,1,2\nArt,,5A,9,2\nArt,,,1,1\n"),
         ]);
         assert_eq!(r.added.subjects, 2);
         assert_eq!(r.skipped, 1);
@@ -610,7 +612,21 @@ mod tests {
         let p: Vec<_> = r.problems.iter().map(|p| (p.sheet.as_str(), p.row, p.message.as_str())).collect();
         assert!(p.iter().any(|(s, row, m)| *s == "Subjects" && *row == 3 && m.contains("required")));
         assert!(p.iter().any(|(s, row, m)| *s == "Lessons" && *row == 2 && m.contains("Physics")));
-        assert!(p.iter().any(|(_, row, m)| *row == 3 && m.contains("1, 2 or 3")));
+        assert!(p.iter().any(|(_, row, m)| *row == 3 && m.contains("from 1 to 6")), "{p:?}");
+    }
+
+    #[test]
+    fn long_blocks_import_up_to_the_class_limit() {
+        // default morning shift: 7 periods Monday-Thursday, 5 on Friday, so blocks of up to 6
+        // (a 6-period block goes on Monday-Thursday only)
+        let r = apply(base(), vec![
+            csv("subjects", "Name,Short name\nLab,LAB\n"),
+            csv("classes", "Name,Short name,Shift\nGrade 11 A,11A,Morning\n"),
+            csv("lessons", "Subject,Teachers,Classes,Periods per session,Sessions per week\nLab,,11A,3,2\nLab,,11A,6,1\nLab,,11A,7,1\n"),
+        ]);
+        assert_eq!(r.added.lessons, 2, "{:?}", r.problems);
+        assert_eq!(r.setup.lessons.iter().map(|l| l.periods_per_card).collect::<Vec<_>>(), vec![3, 6]);
+        assert!(r.problems.iter().any(|p| p.row == 4 && p.message.contains("from 1 to 6 (the longest session that fits in a school day of this class)")), "{:?}", r.problems);
     }
 
     #[test]

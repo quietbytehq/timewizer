@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { MasterData as MD, SchoolClass, SchoolSetup, Subject, Teacher, Room, Building } from '@/lib/types'
 import { Button, Card, Field, inputCls, inputStyle } from './ui'
@@ -17,15 +17,38 @@ function useMaster({ setup, onChange }: Props) {
   return { m, update: (patch: Partial<MD>) => onChange({ ...setup, master: { ...m, ...patch } }) }
 }
 
-/** Left list + right detail editor. */
-export function ListDetail<T extends { id: string }>({ eyebrow, title, intro, noun, items, label, sub, onAdd, onDelete, children, empty, action }: {
+const PAGE = 200
+
+/** Left list + right detail editor. With `shown`, the list holds only the items it accepts (plus the one
+ *  being edited, so editing a lesson never makes it vanish) and `filterBar` sits above the list. */
+export function ListDetail<T extends { id: string }>({ eyebrow, title, intro, noun, items, label, sub, onAdd, onDelete, children, empty, action, shown, filterBar, noMatch, filterKey }: {
   eyebrow: string; title: string; intro: string; noun: string; items: T[]; action?: ReactNode
   label: (x: T) => string; sub?: (x: T) => string
   onAdd: () => string; onDelete: (id: string) => void
   children: (x: T) => ReactNode; empty: string
+  shown?: (x: T) => boolean; filterBar?: ReactNode; noMatch?: ReactNode
+  /** Changes when the person changes the filters: the list then starts again from the first match. */
+  filterKey?: string
 }) {
   const [sel, setSel] = useState<string | null>(null)
-  const cur = items.find(i => i.id === sel) ?? items[0]
+  useEffect(() => {
+    const x = items.find(i => i.id === sel)
+    if (sel && shown && (!x || !shown(x))) setSel(null)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterKey])
+  const cur = items.find(i => i.id === sel) ?? (shown ? items.find(shown) : items[0])
+  // With filters, remember the lesson on screen even if it was never clicked: editing it so that it no
+  // longer matches must not make it vanish.
+  const curId = cur?.id
+  useEffect(() => { if (shown && curId && curId !== sel) setSel(curId) }, [shown, curId, sel])
+  // A long list (a big school has about 1,800 lessons) draws its first rows only, so filtering and
+  // editing stay instant; "Show more" draws the next ones. The one being edited is always drawn.
+  const [limit, setLimit] = useState(PAGE)
+  useEffect(() => setLimit(PAGE), [filterKey])
+  const all = shown ? items.filter(x => x.id === cur?.id || shown(x)) : items
+  const list = all.length <= limit ? all
+    : all.slice(0, limit).concat(cur && all.indexOf(cur) >= limit ? [cur] : [])
+  const more = all.length - list.length
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -36,18 +59,30 @@ export function ListDetail<T extends { id: string }>({ eyebrow, title, intro, no
         </div>
         {action}
       </div>
+      {filterBar}
       <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
         <Card className="!p-3">
           <div className="max-h-[60vh] space-y-1 overflow-auto">
-            {items.map(x => (
-              <button key={x.id} onClick={() => setSel(x.id)}
-                className="block w-full rounded-xl px-3 py-2 text-left text-sm transition"
-                style={cur?.id === x.id ? { background: 'var(--ink)', color: 'var(--on-ink)' } : undefined}>
-                <div className="font-semibold">{label(x).trim() || `Unnamed ${noun}`}</div>
-                {sub && <div className="text-xs opacity-70">{sub(x)}</div>}
+            {list.map(x => {
+              const hidden = shown && !shown(x)
+              return (
+                <button key={x.id} onClick={() => setSel(x.id)}
+                  className="block w-full rounded-xl px-3 py-2 text-left text-sm transition"
+                  style={cur?.id === x.id ? { background: 'var(--ink)', color: 'var(--on-ink)' } : undefined}>
+                  <div className="font-semibold">{label(x).trim() || `Unnamed ${noun}`}</div>
+                  {sub && <div className="text-xs opacity-70">{sub(x)}</div>}
+                  {hidden && <div className="mt-0.5 text-xs italic opacity-80">Does not match the filters (shown while you edit it)</div>}
+                </button>
+              )
+            })}
+            {more > 0 && (
+              <button type="button" className="block w-full rounded-xl px-3 py-2 text-left text-sm font-semibold" style={{ color: 'var(--accent)' }}
+                onClick={() => setLimit(limit + PAGE)}>
+                Show more ({more.toLocaleString('en')} more {more === 1 ? noun : `${noun}s`})
               </button>
-            ))}
+            )}
             {items.length === 0 && <p className="px-3 py-4 text-sm" style={{ color: 'var(--muted)' }}>{empty}</p>}
+            {items.length > 0 && list.length === 0 && <div className="px-3 py-4 text-sm" style={{ color: 'var(--muted)' }}>{noMatch}</div>}
           </div>
           <Button kind="primary" className="mt-3 w-full" onClick={() => setSel(onAdd())}><Plus size={16} /> Add {noun}</Button>
         </Card>
@@ -62,7 +97,7 @@ export function ListDetail<T extends { id: string }>({ eyebrow, title, intro, no
               </div>
             </div>
           </Card>
-        ) : <Card><p className="text-sm" style={{ color: 'var(--muted)' }}>{empty}</p></Card>}
+        ) : <Card><div className="text-sm" style={{ color: 'var(--muted)' }}>{items.length > 0 && noMatch ? noMatch : empty}</div></Card>}
       </div>
     </div>
   )

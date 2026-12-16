@@ -243,6 +243,7 @@ impl SchoolSetup {
 
         out.extend(self.master.validate(&self.shifts));
         out.extend(crate::lessons::validate(&self.lessons, &self.master));
+        out.extend(crate::lessons::validate_block_lengths(self));
         out.extend(crate::links::validate(self));
 
         for m in warn_list {

@@ -88,6 +88,16 @@
   </requires>
 
   <releases>
+    <release version="0.2.2" date="2026-12-16">
+      <description>
+        <p>Lesson filters, longer lesson blocks and a smaller font for PDFs in other alphabets.</p>
+        <ul>
+          <li>A search box and subject, teacher, class and room filters on the Lessons page</li>
+          <li>Sessions of up to 6 periods in a row (for example a lab as 3 + 3 + 4), placed only on days long enough for them</li>
+          <li>Greek and Cyrillic in PDFs now use a much smaller built-in font (Noto Sans), loaded only when a PDF is made</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.1" date="2026-12-15">
       <description>
         <p>Unicode and Greek character support in PDF exports.</p>

@@ -49,6 +49,11 @@ Improving (typical school, quality penalty, lower is better): 19,741 -> 13,245 a
 4,504 of 4,506 in 14.4-14.6 s (0.1.3: 14.5-14.7 s); Build + improve 20 s 34.1 s (0.1.3: 34.4 s); pick up a
 lesson 13 ms, move/swap 13 ms (the same as 0.1.3).
 
+**0.2.2 Lessons page filters** (same large school, about 1,800 lessons, Chromium, this laptop): filter by
+class 0.16 s, add a subject filter 0.10 s, clear filters 0.24 s, "Show more" 0.23 s, editing a lesson while
+filtered 0.16 s; typing in the search box never blocks the page (longest block 0 ms). The list draws the first
+200 lessons and a **Show more** button; the first version drew all 1,800 and took 0.59 s to filter by class.
+
 ## What was slow, and the fixes
 
 1. **Every edit rescanned the whole timetable per session** (`state_from`, `swap_options`, locking):

@@ -26,7 +26,8 @@ and running either one. Do the "Try it first" steps before you publish.
 2. `npm run check:versions` must say the version is the same everywhere.
 3. If `Cargo.lock` or `package-lock.json` changed: `bash packaging/flatpak/update-sources.sh`.
 4. Commit, then publish to the public repository (see the export script), then
-   `git tag vX.Y.Z && git push origin vX.Y.Z` there. The tag builds the installers and publishes the snap.
+   `git tag vX.Y.Z && git push origin vX.Y.Z` there. The tag builds the installers and uploads the snap to the
+   **candidate** channel; promote it to stable after testing (see [RELEASING.md](RELEASING.md)).
 5. Flathub: put the tag's full commit id in the manifest (`git rev-parse vX.Y.Z`) and send it to Flathub.
 
 ## Snap Store
@@ -62,8 +63,9 @@ the two `WEBKIT_` lines and the `layout` in `snapcraft.yaml` are there for that.
 
 ### Publish
 
-Pushing a tag like `v0.2.0` runs the **snap** job, which builds the snap and uploads it to the
-**stable** channel. You can also run the **Release** workflow by hand (Actions tab): it then only builds
+Pushing a tag like `v0.2.2` runs the **snap** job, which builds the snap and uploads it to the
+**candidate** channel. Nobody gets it automatically: test it, then promote it to **stable** by hand
+(the command is in [RELEASING.md](RELEASING.md)). You can also run the **Release** workflow by hand (Actions tab): it then only builds
 the snap and attaches it to the run, without publishing.
 
 Good to know:

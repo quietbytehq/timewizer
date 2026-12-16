@@ -87,7 +87,7 @@ export function PrintPage({ setup, onNeedTimetable }: { setup: SchoolSetup; onNe
   const savePdf = () => run(async () => {
     const path = await api.pickSaveFile(`${base}-timetables.pdf`, 'pdf', 'PDF')
     if (!path) return null
-    await api.writeFile(path, pdfBase64(setup, pages, opts))
+    await api.writeFile(path, await pdfBase64(setup, pages, opts))
     return `Saved a PDF with ${pages.length} ${pages.length === 1 ? 'page' : 'pages'}: ${path}`
   })
   const savePng = () => run(async () => {

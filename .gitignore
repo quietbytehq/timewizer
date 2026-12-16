@@ -13,3 +13,4 @@ playwright-report/
 release/
 *.snap
 tests/stress/.results/
+build-logs/

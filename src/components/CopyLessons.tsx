@@ -1,3 +1,4 @@
+import { blockName } from '@/lib/blocks'
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Check, Copy, MinusCircle } from 'lucide-react'
 import { api, errText } from '@/lib/api'
@@ -39,7 +40,7 @@ export function CopyLessonsDialog({ setup, onApply, onClose }:
     onClose()
   }
   const others = classes.filter(c => c.id !== source)
-  const sessions = (cards: number, len: number) => `${cards} × ${len === 1 ? 'single' : len === 2 ? 'double' : 'triple'}`
+  const sessions = (cards: number, len: number) => `${cards} × ${blockName(len)}`
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(15,34,41,0.55)' }} onClick={onClose}>

@@ -515,6 +515,23 @@ mod tests {
         let _ = std::fs::remove_file(q);
     }
 
+    /// 0.2.2 allows longer blocks without changing the file: an old school opens with the same lessons,
+    /// gains no new errors, its saved timetable is still valid, and a 4-period block saves in format 1.
+    #[test]
+    fn longer_blocks_need_no_new_file_format() {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sample-school-0.1.3.twz");
+        let s = load(&p).unwrap();
+        assert!(s.validate().iter().all(|i| i.level != "error"), "{:?}", s.validate());
+        assert!(crate::solver::edit::is_consistent(&s), "the saved timetable is still valid");
+        let mut s = s;
+        s.lessons[0].periods_per_card = 4;
+        let q = tmp("four-period-block");
+        save(&q, &s).unwrap();
+        assert_eq!(version_of(&q), "1", "no new format for long blocks");
+        assert_eq!(load(&q).unwrap().lessons[0].periods_per_card, 4);
+        let _ = std::fs::remove_file(q);
+    }
+
     #[test]
     fn opening_a_school_does_not_change_the_file() {
         let p = saved("readonly", &SchoolSetup::default_new("X"));

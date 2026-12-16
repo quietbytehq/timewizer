@@ -334,7 +334,7 @@ function SheetCard({ setup, date, onError, onDone }: { setup: SchoolSetup; date:
     if (days.length === 0) { onError('No lessons need cover on these dates.'); return }
     const path = await api.pickSaveFile(`Cover sheet ${range}.pdf`, 'pdf', 'PDF')
     if (!path) return
-    await api.writeFile(path, coverSheetPdf(setup, days))
+    await api.writeFile(path, await coverSheetPdf(setup, days))
     onDone(`Saved the cover sheet as a PDF (${days.length} ${days.length === 1 ? 'day' : 'days'}).`)
   })
   const csv = () => run(async () => {
