@@ -23,7 +23,7 @@ thiserror = "2.0.21"
 calamine = "0.36.1"
 rust_xlsxwriter = "0.99.1"
 csv = "1.4.0"
-base64 = "0.22"
+base64 = "0.23"
 
 [features]
 # A small local web server that exposes the app's commands to a browser, for automated UI tests.
