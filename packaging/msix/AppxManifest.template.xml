@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Microsoft Store (MSIX) manifest for Timewizer. Filled in by build-msix.ps1:
+     {{VERSION}} becomes the app version plus ".0" (0.2.2 -> 0.2.2.0), as the Store requires.
+     Identity values come from Partner Center and must not be changed. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap rescap">
+
+  <Identity
+    Name="QuietByteHQ.Timewizer"
+    Publisher="CN=68A22DCF-856A-47F9-BCC7-AE6402326712"
+    Version="{{VERSION}}"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Timewizer</DisplayName>
+    <PublisherDisplayName>QuietByteHQ</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Timetables for schools. Builds school timetables on your own computer, offline.</Description>
+  </Properties>
+
+  <Dependencies>
+    <!-- Windows 10 1809 or newer; Timewizer uses the WebView2 runtime that ships with Windows 10 21H2+ and 11. -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="Timewizer" Executable="Timewizer.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Timewizer"
+        Description="Timetables for schools"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile
+          Wide310x150Logo="Assets\Wide310x150Logo.png"
+          Square310x310Logo="Assets\Square310x310Logo.png"
+          Square71x71Logo="Assets\Square71x71Logo.png"
+          ShortName="Timewizer" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- Double-clicking a .twz school file opens it in Timewizer (same as the MSI/NSIS installers). -->
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="timewizer-school">
+            <uap:DisplayName>Timewizer school</uap:DisplayName>
+            <uap:Logo>Assets\Square44x44Logo.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.twz</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- The only capability: a full-trust desktop app. No network capability, because Timewizer is offline. -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

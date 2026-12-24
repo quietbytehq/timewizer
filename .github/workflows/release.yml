@@ -1,6 +1,7 @@
 name: Release
 
-# Builds the installers for Linux (.deb, AppImage) and Windows (.exe, .msi).
+# Builds the installers for Linux (.deb, AppImage) and Windows (.exe, .msi), plus an unsigned
+# Microsoft Store package (.msix) kept as a separate artifact (not attached to releases).
 # Run it by hand (Actions tab) to just get the files, or push a tag like v0.1.0
 # to also create a DRAFT release with every installer attached.
 on:
@@ -50,6 +51,17 @@ jobs:
         with:
           name: timewizer-windows
           path: release/*
+      # Microsoft Store package: wraps the exe built above in an unsigned .msix (Microsoft signs it
+      # during certification). Kept out of ./release and out of the GitHub release on purpose:
+      # it is only for submitting to the Store by hand. See docs/MSIX.md.
+      - name: Microsoft Store package (unsigned MSIX)
+        shell: powershell
+        run: ./packaging/msix/build-msix.ps1 -Out msix-out
+      - uses: actions/upload-artifact@v6
+        with:
+          name: store-msix-timewizer
+          path: msix-out/*.msix
+          if-no-files-found: error
 
   publish:
     # Only when a tag was pushed: gather both sets of installers into a draft release.
@@ -62,6 +74,8 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           path: release
+          # timewizer-linux, timewizer-windows and timewizer-snap; the Store package (store-msix-timewizer) stays out.
+          pattern: timewizer-*
           merge-multiple: true
       - run: ls -l release
       - uses: softprops/action-gh-release@v3
