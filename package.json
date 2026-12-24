@@ -21,30 +21,30 @@
     "stress": "cargo run --release --manifest-path src-tauri/Cargo.toml --features uitest --bin stress --"
   },
   "dependencies": {
-    "@fontsource-variable/domine": "^5.3.0",
-    "@fontsource-variable/nunito-sans": "^5.3.0",
-    "@radix-ui/react-slot": "^1.5.0",
-    "@tauri-apps/api": "^2.12.4",
+    "@fontsource-variable/domine": "^5.3.1",
+    "@fontsource-variable/nunito-sans": "^5.3.1",
+    "@radix-ui/react-slot": "^1.5.4",
+    "@tauri-apps/api": "^2.13.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "framer-motion": "^14.2.0",
     "jspdf": "^4.2.1",
-    "lucide-react": "^1.57.0",
+    "lucide-react": "^1.94.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "tailwind-merge": "^3.7.0"
+    "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
-    "@playwright/test": "^1.64.1",
-    "@tailwindcss/vite": "^4.3.3",
-    "@tauri-apps/cli": "^2.12.3",
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^24.13.3",
-    "@types/react": "^19.2.18",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.2.7",
-    "@vitejs/plugin-react": "^6.1.1",
-    "oxlint": "^1.81.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "oxlint": "^1.98.0",
     "tailwindcss": "^4.3.3",
     "typescript": "~6.0.2",
-    "vite": "^8.3.0"
+    "vite": "^8.4.5"
   }
 }
