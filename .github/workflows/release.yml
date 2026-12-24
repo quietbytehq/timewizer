@@ -27,7 +27,7 @@ jobs:
       - run: npm ci
       - run: npm run check:versions
       - run: npm run release
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: timewizer-linux
           path: release/*
@@ -47,7 +47,7 @@ jobs:
         continue-on-error: true
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib
       - run: npm run release
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: timewizer-windows
           path: release/*
@@ -57,7 +57,7 @@ jobs:
       - name: Microsoft Store package (unsigned MSIX)
         shell: powershell
         run: ./packaging/msix/build-msix.ps1 -Out msix-out
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: store-msix-timewizer
           path: msix-out/*.msix
@@ -96,7 +96,7 @@ jobs:
           sudo snap install snapcraft --classic
           sudo snapcraft pack --destructive-mode --verbosity=brief
           ls -l ./*.snap
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: timewizer-snap
           path: ./*.snap
