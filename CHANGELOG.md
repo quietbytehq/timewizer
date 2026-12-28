@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.3
+
+Unsaved changes
+- Closing the window (the window's close button, Alt+F4 or quitting from the system) with unsaved changes now asks first: **Save**, **Don't save** or **Cancel**. Before, the window closed at once and the changes were lost.
+- Closing the school and opening a backup ask the same question (before, they only offered OK or Cancel, with no way to save from there).
+- **Save** closes only after the school was saved. If saving fails (for example, the file's folder is gone), nothing is closed, the changes stay on screen and the reason is shown.
+- A school that has just been opened or saved never asks.
+- Escape means Cancel.
+
 ## 0.2.2
 
 Lessons page

@@ -88,6 +88,11 @@
   </requires>
 
   <releases>
+    <release version="0.2.3" date="2026-12-28">
+      <description>
+        <p>Unsaved changes are no longer lost by accident: closing the window, closing the school or opening a backup now asks whether to save them (Save, Don't save, Cancel).</p>
+      </description>
+    </release>
     <release version="0.2.2" date="2026-12-16">
       <description>
         <p>Lesson filters, longer lesson blocks and a smaller font for PDFs in other alphabets.</p>

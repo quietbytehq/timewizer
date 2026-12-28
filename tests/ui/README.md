@@ -31,4 +31,5 @@ build libraries, because the bridge links the app's Rust code. A few tests read 
 | `lessons-filter.spec.ts` | Lessons page: search box, subject/teacher/class/room filters, "Showing N of M", filters kept while editing, adding and deleting, Greek search |
 | `long-blocks.spec.ts` | sessions of up to 6 periods: the editor's limit and hint, check messages, a 3 + 3 + 4 lab built on three days, shown in class/teacher/room views, PDF, CSV and Excel |
 | `greek-pdf.spec.ts` | Greek and Cyrillic names in the timetable PDF and the cover sheet PDF; English-only PDFs unchanged |
+| `unsaved.spec.ts` | unsaved changes: closing the window (simulated close request), closing the school and opening a backup ask Save / Don't save / Cancel; no question after opening or saving; a failed save closes nothing |
 | `screenshots.spec.ts` | a tour of every page in light and dark mode |

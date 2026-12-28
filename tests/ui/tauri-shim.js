@@ -24,7 +24,11 @@
   window.__twDialog = window.__twDialog ?? { open: null, save: null }
   window.__twCalls = []
 
+  // The window: tests ask it to close with __twRequestClose(); the app destroying it sets __twWindowClosed.
+  window.__twWindowClosed = false
+  window.__twRequestClose = () => dispatch('tauri://close-requested', null)
   window.__TAURI_INTERNALS__ = {
+    metadata: { currentWindow: { label: 'main' }, currentWebview: { windowLabel: 'main', label: 'main' } },
     transformCallback(cb, once) {
       const id = nextId++
       callbacks.set(id, once ? (...a) => { callbacks.delete(id); cb(...a) } : cb)
@@ -42,6 +46,7 @@
         listeners.get(args.event)?.delete(args.eventId)
         return null
       }
+      if (cmd === 'plugin:window|destroy') { window.__twWindowClosed = true; return null }
       // the real app opens its file dialogs from Rust (pick_open / pick_save); tests answer from here
       if (cmd === 'pick_open') return window.__twDialog.open
       if (cmd === 'pick_save') return window.__twDialog.save

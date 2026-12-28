@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { AnimatePresence } from 'framer-motion'
 import { AlertTriangle, BarChart3, FileUp, BookOpen, ClipboardList, ClipboardCheck, LayoutGrid, Printer, SlidersHorizontal, Sparkles, CalendarDays, Check, Clock, HardDrive, Settings2, UserCheck, DoorOpen, GraduationCap, Monitor, Moon, School, Sun, Users, XCircle } from 'lucide-react'
 import { applyTheme, getStoredTheme, type ThemeChoice } from '@/lib/theme'
@@ -21,6 +22,7 @@ import { SubstitutionsPage } from '@/components/SubstitutionsPage'
 import { Splash } from '@/components/Splash'
 import { prefersReducedMotion } from '@/lib/motion'
 import { Button, surface } from '@/components/ui'
+import { UnsavedPrompt, type UnsavedChoice } from '@/components/UnsavedPrompt'
 
 const themeOptions: { id: ThemeChoice; label: string; Icon: typeof Sun }[] = [
   { id: 'light', label: 'Light', Icon: Sun },
@@ -64,6 +66,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [savedAt, setSavedAt] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  // The "Save / Don't save / Cancel" question about unsaved changes, while it is on screen.
+  const [unsaved, setUnsaved] = useState<{ message: string; answer: (c: UnsavedChoice) => void } | null>(null)
   // The start-up animation: 'wait' (a plain cover for the few milliseconds it takes to read the
   // preference), 'show', or 'off'. It is skipped for reduced motion and for a double-clicked file.
   const [splash, setSplash] = useState<'wait' | 'show' | 'off'>(() => (prefersReducedMotion() ? 'off' : 'wait'))
@@ -158,6 +162,54 @@ export default function App() {
     setDirty(false); setSavedAt(true)
     setTimeout(() => setSavedAt(false), 2000)
   }), [setup])
+
+  // Before the open school goes away (closing it, closing the window, opening a backup), unsaved
+  // changes are never lost silently: the person chooses Save, Don't save or Cancel.
+  // Resolves true when it is fine to go on. A save that fails keeps everything as it is.
+  const latest = useRef({ setup, dirty })
+  latest.current = { setup, dirty }
+  const saveNow = async (): Promise<boolean> => {
+    const s = latest.current.setup
+    if (!s) return true
+    setBusy(true); setError(null)
+    try {
+      afterSave(await api.save(s))
+      setDirty(false)
+      return true
+    } catch (e) {
+      setError(`Your changes could not be saved, so nothing was closed. ${errText(e)}`)
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  const askUnsaved = (message: string) => new Promise<UnsavedChoice>(answer => setUnsaved({ message, answer }))
+  const okToLeave = async (message: string): Promise<boolean> => {
+    if (!latest.current.dirty || !latest.current.setup) return true
+    const choice = await askUnsaved(message)
+    setUnsaved(null)
+    if (choice === 'cancel') return false
+    if (choice === 'save') return saveNow()
+    return true
+  }
+  const leaveRef = useRef(okToLeave)
+  leaveRef.current = okToLeave
+  // The window's close button (and Alt+F4, or quitting from the system) asks first when there are
+  // unsaved changes. In the browser-based tests the window comes from tests/ui/tauri-shim.js.
+  useEffect(() => {
+    let stop: (() => void) | undefined
+    let gone = false
+    try {
+      const win = getCurrentWindow()
+      win.onCloseRequested(async e => {
+        if (!latest.current.dirty) return // nothing to lose: the window closes at once
+        e.preventDefault()
+        if (await leaveRef.current('You have unsaved changes. Save them before closing Timewizer?')) await win.destroy()
+      }).then(u => { if (gone) u(); else stop = u }).catch(() => {})
+    } catch { /* not running inside the desktop app */ }
+    return () => { gone = true; stop?.() }
+  }, [])
+
   const saveAs = () => run(async () => {
     if (!setup) return
     const p = await api.pickNewPath(setup.name)
@@ -167,14 +219,14 @@ export default function App() {
   })
   // A backup is always opened as a new file: the person picks where it goes.
   const restore = (b: BackupEntry) => run(async () => {
-    if (setup && dirty && !window.confirm('You have unsaved changes in the school that is open now. Open the backup without saving them?')) return
+    if (!(await okToLeave('You have unsaved changes in the school that is open now. Save them before opening the backup?'))) return
     const p = await api.pickNewPath(`${b.school} restored ${b.when.slice(0, 10)}`)
     if (!p) return
     const r = await api.restoreBackup(b.path, p)
     opened(r.path, r.setup); setNotice(null)
   })
   const close = () => run(async () => {
-    if (dirty && !window.confirm('You have unsaved changes. Close without saving?')) return
+    if (!(await okToLeave('You have unsaved changes. Save them before closing the school?'))) return
     await api.close(); setSetup(null); setPath(null); setIssues([]); setNotice(null)
   })
 
@@ -205,6 +257,7 @@ export default function App() {
         </div>
       )}
       <AnimatePresence>{splash === 'show' && <Splash key="splash" onDone={endSplash} />}</AnimatePresence>
+      {unsaved && <UnsavedPrompt message={unsaved.message} onAnswer={unsaved.answer} />}
       <header className="flex items-center justify-between border-b px-8 py-3" style={surface}>
         <div className="flex items-center gap-3">
           <img src="/timewizer-logo.svg" alt="Timewizer" className="h-14 w-14 rounded-2xl" style={{ boxShadow: '0 0 0 1px var(--line)' }} />
