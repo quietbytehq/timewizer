@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.4
+
+Security update (nothing changes in how Timewizer looks or works)
+- The libraries that read and write Excel files are updated (calamine 0.41, rust_xlsxwriter 0.107, and through them zip 9.10). Importing a damaged or deliberately broken spreadsheet can no longer crash the app or use up memory.
+- The school file library is updated (rusqlite 0.44 with a newer SQLite), fixing a reported SQLite flaw.
+- Smaller fixes from routine updates: serde_json, url and cookie.
+- The Flatpak build files now use the same fixed versions as the other installers (vite 8.4.4, DOMPurify 3.5.1).
+- Old school files open as before; the file format does not change.
+
 ## 0.2.3
 
 Unsaved changes
