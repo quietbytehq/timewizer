@@ -24,7 +24,7 @@
     "@fontsource-variable/domine": "^5.3.0",
     "@fontsource-variable/nunito-sans": "^5.3.0",
     "@radix-ui/react-slot": "^1.5.0",
-    "@tauri-apps/api": "^2.12.4",
+    "@tauri-apps/api": "^2.13.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "framer-motion": "^14.2.0",
